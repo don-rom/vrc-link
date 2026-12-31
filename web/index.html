@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>VRC Link</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>Посилання для VRChat</h1>
+
+  <form id="form" class="panel">
+    <label for="url">Посилання або файл з ПК</label>
+    <div class="row source">
+      <input id="url" type="text" inputmode="url" autocomplete="off" spellcheck="false" required
+             placeholder="https://… або /home/…/відео.mkv">
+      <button id="paste" type="button" class="quiet">Вставити</button>
+      <button id="browse" type="button" class="quiet">Вибрати файл</button>
+      <input id="file" type="file" multiple hidden>
+    </div>
+    <p class="hint">Ваш файл або відео, яке ви маєте право показувати. Файли можна просто перетягнути на цю сторінку.</p>
+
+    <div id="found" class="found" hidden>
+      <img id="thumb" alt="" referrerpolicy="no-referrer">
+      <div><strong id="title"></strong><span id="about"></span></div>
+    </div>
+
+    <div class="options">
+      <fieldset>
+        <legend>Якість</legend>
+        <div class="chips" id="qualities"></div>
+        <p class="hint" id="qhint"></p>
+      </fieldset>
+      <div>
+        <div id="sound" hidden>
+          <label for="track">Звукова доріжка</label>
+          <select id="track"></select>
+        </div>
+        <label for="subs">Субтитри</label>
+        <div class="row">
+          <select id="subs" disabled></select>
+          <button id="ownsubs" type="button" class="quiet" disabled>Свій файл</button>
+        </div>
+        <p class="hint" id="shint"></p>
+      </div>
+    </div>
+
+    <div class="row go">
+      <button id="submit" type="submit">Підготувати посилання</button>
+      <label class="check"><input id="auto" type="checkbox"> Починати одразу після вставлення</label>
+    </div>
+    <p id="message" role="status"></p>
+  </form>
+
+  <details id="cookies" class="panel">
+    <summary>Вхід на сайти (cookies) <span id="cstate" class="hint"></span></summary>
+    <p>Потрібно для відео, які сайт показує лише після входу: з віковим обмеженням, приватних, для учасників каналу.</p>
+    <ul id="csites"></ul>
+    <div class="row go">
+      <button id="cadd" type="button" class="quiet">Додати файл cookies</button>
+      <button id="cpaste" type="button" class="quiet">Вставити з буфера</button>
+      <button id="cclear" type="button" class="quiet" hidden>Видалити всі</button>
+      <input id="cfile" type="file" accept=".txt,.json" multiple hidden>
+      <label class="check"><input id="calways" type="checkbox"> Використовувати завжди</label>
+    </div>
+    <p class="hint">Якщо «завжди» вимкнено, програма спершу пробує без входу і бере cookies лише коли інакше не виходить.</p>
+    <p id="cmessage" role="status"></p>
+    <p>Збережіть cookies потрібного сайту розширенням браузера у форматі Netscape (cookies.txt) або JSON і додайте файл тут.
+      Беріть лише розширення з відкритим кодом, яке нікуди не надсилає дані.</p>
+    <p class="hint">Файл cookies замінює пароль до акаунта, тому нікому його не надсилайте. Програма зберігає його лише на цьому ПК.
+      Сайт може обмежити або заблокувати акаунт за автоматичні завантаження: спершу прочитайте його правила.</p>
+  </details>
+
+  <section aria-labelledby="lib">
+    <header><h2 id="lib">Готові посилання</h2><span id="space" class="hint"></span></header>
+    <p id="empty" class="hint">Тут з'являться підготовлені відео. Повторно готувати те саме не доведеться.</p>
+    <ul id="list"></ul>
+  </section>
+  <p class="hint" id="reach"></p>
+</main>
+
+<dialog id="player" aria-label="Перегляд">
+  <video id="video" controls playsinline></video>
+  <form method="dialog"><button class="quiet">Закрити</button></form>
+</dialog>
+<script src="hls.light.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
