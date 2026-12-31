@@ -18,6 +18,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 import files
+import series
 import sites
 from errors import UserError
 from hosting.publish import Mirror
@@ -158,7 +159,8 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/api/info", "/api/jobs"):
             url = files.find(data.get("url")) or sites.find_url(data.get("url"))
         if path == "/api/info":
-            return sites.summary(lib.probe(url)[0])
+            page = series.overview(url)
+            return {"series": page} if page else sites.summary(lib.probe(url)[0])
         if path == "/api/jobs":
             return lib.add(url, data.get("qualities") or [], data.get("subtitles"), data.get("voice"))
         if path == "/api/files":
@@ -166,6 +168,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/files/remove":
             lib.release(data.get("url"))
             return {"ok": True}
+        if path == "/api/next":
+            return lib.next(str(data.get("id")))
         if path == "/api/remove":
             if ID_RE.fullmatch(str(data.get("id"))):
                 lib.remove(data["id"])

@@ -160,6 +160,7 @@ def summary(info):
         "audio_only": audio_only,
         "subtitles": subs,
         "voices": info.get("voices") or [],
+        "preset": info.get("preset"),  # субтитри, які треба вибрати відразу; None: вирішує сторінка
     }
 
 

@@ -21,7 +21,22 @@
       <button id="browse" type="button" class="quiet">Вибрати файл</button>
       <input id="file" type="file" multiple hidden>
     </div>
-    <p class="hint">Ваш файл або відео, яке ви маєте право показувати. Файли можна просто перетягнути на цю сторінку.</p>
+    <p class="hint">Ваш файл, сторінка аніме з Mikai або інше відео, яке ви маєте право показувати. Файли можна просто перетягнути на цю сторінку.</p>
+
+    <div id="series" hidden>
+      <div class="found">
+        <img id="poster" alt="" referrerpolicy="no-referrer">
+        <div><strong id="name"></strong><span id="original"></span><span id="credit"></span></div>
+      </div>
+      <div id="choice">
+        <label for="voice">Озвучення</label>
+        <select id="voice"></select>
+        <fieldset>
+          <legend>Серія</legend>
+          <div class="chips" id="parts"></div>
+        </fieldset>
+      </div>
+    </div>
 
     <div id="found" class="found" hidden>
       <img id="thumb" alt="" referrerpolicy="no-referrer">

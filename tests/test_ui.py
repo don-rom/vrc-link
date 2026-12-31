@@ -30,6 +30,7 @@ class Page(unittest.TestCase):
         fake_site.make_media(cls.files)
         cls.site = fake_site.Site(files.name)
         cls.addClassCleanup(cls.site.close)
+        os.environ["MIKAI_API"] = cls.site.url + "/api"
         play = sync_playwright().start()
         cls.addClassCleanup(play.stop)
         cls.browser = play.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"))
@@ -233,6 +234,55 @@ class Page(unittest.TestCase):
         self.assertEqual(page.locator("#subs").input_value(), "s:uk")
         page.reload()
         self.assertEqual(page.evaluate(checked), ["1080", "480"])
+
+    def test_anime(self):
+        page = self.page
+        page.fill("#url", "https://mikai.me/anime/377-myslyvets-kh-myslyvets")
+        expect(page.locator("#name")).to_have_text("Мисливець х Мисливець")
+        expect(page.locator("#credit")).to_have_text("Серії: Mikai · Офіційно: Netflix")
+        expect(page.locator("#message")).to_have_text("Виберіть серію.")
+        self.assertEqual(page.locator("#voice option").all_text_contents(),
+                         ["FanVoxUA · 148 серій", "Amanogawa · 1 серія", "Субтитри: Netflix · 2 серії"])
+        parts = page.locator("#parts label")
+        expect(parts).to_have_count(148)
+        self.button("Підготувати посилання").click()  # без серії не починає
+        expect(self.cards).to_have_count(0)
+
+        page.get_by_role("radio", name="2", exact=True).check()
+        expect(page.locator("#title")).to_have_text("Мисливець х Мисливець, серія 2 (FanVoxUA)")
+        expect(page.locator("#subs")).to_have_value("")
+        self.shot("anime")
+        page.set_viewport_size({"width": 360, "height": 800})
+        self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), 360)
+        self.shot("anime-narrow")
+        page.set_viewport_size({"width": 1000, "height": 1000})
+        self.button("Підготувати посилання").click()
+        expect(self.cards.locator(".link input")).to_have_count(1)
+        expect(page.locator("#parts .done")).to_have_text("2")
+        self.button("Наступна серія").click()
+        expect(self.cards).to_have_count(2)
+        expect(self.cards.first).to_contain_text("серія 4 (FanVoxUA)")
+        expect(self.cards.locator(".link input")).to_have_count(2)
+
+        page.select_option("#voice", "1")  # єдина серія вибирається сама
+        expect(page.locator("#title")).to_have_text("Мисливець х Мисливець, серія 1 (Amanogawa)")
+        page.select_option("#voice", "2")
+        expect(page.locator("#found")).to_be_hidden()
+        page.get_by_role("radio", name="1", exact=True).check()
+        expect(page.locator("#title")).to_have_text("Мисливець х Мисливець, серія 1 (субтитри Netflix)")
+        expect(page.locator("#subs")).to_have_value("s:uk")
+        page.fill("#url", "https://mikai.me/anime/1")
+        expect(page.locator("#message")).to_contain_text("офіційну ліцензію")
+        expect(page.locator("#choice")).to_be_hidden()
+        page.fill("#url", "https://mikai.me/anime/2")  # фільм: вибирати нема з чого
+        expect(page.locator("#title")).to_have_text("Мисливець х Мисливець (FanVoxUA)")
+        page.fill("#url", self.site.url + "/clip.mp4")
+        expect(page.locator("#title")).to_have_text("clip")
+        expect(page.locator("#series")).to_be_hidden()
+
+        page.fill("#url", "https://mikai.me/anime/377")  # продовжує там, де зупинилися
+        expect(page.locator("#parts .done")).to_have_count(2)
+        self.shot("anime-again")
 
     def test_cookies(self):
         page, panel = self.page, self.page.locator("#cookies")

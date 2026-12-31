@@ -288,7 +288,7 @@ class Formats(unittest.TestCase):
         self.assertEqual(self.pick(info, 1080), ("4k", "a"))
 
     def test_codecs_are_unknown(self):
-        """Потік не називає кодеків, але якість відома."""
+        """Плеєр Ashdi не називає кодеків, але якість відома."""
         info = {"formats": [fmt("hls-714", 854, 480, None, None), fmt("hls-2128", 1920, 1080, None, None)]}
         self.assertEqual(self.pick(info, 720), ("hls-714", None))
         self.assertEqual(sites.summary(info)["max"], 1080)

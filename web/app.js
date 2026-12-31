@@ -31,6 +31,9 @@ const time = s => {
 const size = b => b > 1e9 ? `${(b / 1024 ** 3).toFixed(1)} ГБ` : `${Math.max(1, Math.round(b / 1024 ** 2))} МБ`;
 const left = s => s > 90 ? `ще ${Math.round(s / 60)} хв` : `ще ${s} с`;
 
+const plural = new Intl.PluralRules('uk');
+const count = n => `${n} ${{ one: 'серія', few: 'серії', many: 'серій' }[plural.select(n)]}`;
+
 const languages = new Intl.DisplayNames(['uk'], { type: 'language' });
 function language(track) {
   let name = track.name;
@@ -43,11 +46,13 @@ function language(track) {
 // Файли називають мову трьома літерами (ukr), а сайти двома (uk).
 const short = lang => { try { return Intl.getCanonicalLocales(lang)[0]; } catch { return lang; } };
 const inLanguage = (tracks, lang) => lang ? tracks.find(t => short(t.lang) === short(lang)) : null;
-const pickSubs = data => inLanguage(data.subtitles, prefs.lang)?.key ?? '';
+const pickSubs = data => data.preset ?? inLanguage(data.subtitles, prefs.lang)?.key ?? '';
 const pickVoice = data => (inLanguage(data.voices, prefs.voice) || data.voices.find(v => v.main))?.key ?? '';
 
 // ---------- форма ----------
 
+let series = null;   // сторінка аніме, показана у формі
+let part = null;     // вибрана серія
 let picked = null;   // файл з ПК, вибраний на сторінці
 let info = null;     // відомості про посилання, показане у формі
 let infoUrl = '';    // якій адресі вони належать
@@ -78,7 +83,13 @@ function describe() {
 
 function showInfo(data) {
   info = data;
-  $('found').hidden = !data;
+  $('found').hidden = !data && !part;
+  if (!data && part) { // місце під відомості тримаємо, щоб сторінка не стрибала
+    $('title').textContent = `Серія ${part.label}`;
+    $('about').textContent = '';
+    $('thumb').hidden = false;
+    $('thumb').removeAttribute('src');
+  }
   boxes().forEach((b, i) => {
     b.checked = prefs.qualities.includes(+b.value);
     // Зайві ті якості, для яких вистачає й нижчої сусідньої. Так само вирішує програма (pick_rungs).
@@ -107,13 +118,70 @@ function showInfo(data) {
   describe();
 }
 
-// Повертає true, коли у формі відомості саме про введене посилання.
+function showSeries(data, from) {
+  series = data && { ...data, from };
+  part = null;
+  $('series').hidden = !data;
+  if (!data) return;
+  const link = (name, href) =>
+    Object.assign(document.createElement('a'), { textContent: name, href, target: '_blank', rel: 'noreferrer' });
+  $('poster').hidden = !data.poster;
+  if (data.poster) $('poster').src = data.poster;
+  $('name').textContent = data.title;
+  $('original').textContent = data.original || '';
+  $('credit').replaceChildren('Серії: ', link('Mikai', data.page),
+    ...data.official ? [' · Офіційно: ', link(data.official.name, data.official.link)] : []);
+  $('choice').hidden = !!data.problem;
+  if (data.problem) return;
+  const has = (r, url) => r.episodes.some(e => e.url === url);
+  // Продовжуємо там, де зупинилися: озвучення останньої підготовленої серії.
+  const last = config.items?.find(i => data.releases.some(r => has(r, i.url)))?.url;
+  $('voice').replaceChildren(...data.releases.map((r, i) =>
+    new Option(`${r.subtitles ? 'Субтитри: ' : ''}${r.name} · ${count(r.episodes.length)}`, i)));
+  $('voice').value = Math.max(0, data.releases.findIndex(r => has(r, last)));
+  showParts(last);
+}
+
+function showParts(last) {
+  const { episodes } = series.releases[$('voice').value];
+  $('parts').replaceChildren(...episodes.map(e => {
+    const label = document.createElement('label');
+    label.innerHTML = '<input type="radio" name="part"><span></span>';
+    label.firstChild.value = e.url;
+    label.lastChild.textContent = e.label;
+    return label;
+  }));
+  markReady();
+  $('parts').scrollTop = last ? $('parts').children[episodes.findIndex(e => e.url === last)]?.offsetTop - 2 : 0;
+  if (episodes.length === 1) choose(episodes[0].url);
+}
+
+function choose(url) {
+  part = series.releases[$('voice').value].episodes.find(e => e.url === url);
+  for (const box of $('parts').querySelectorAll('input')) box.checked = box.value === url;
+}
+
+function markReady() {
+  const ready = new Set(config.items?.filter(i => i.state === 'ready').map(i => i.url));
+  for (const box of $('parts').querySelectorAll('input')) {
+    box.parentElement.classList.toggle('done', ready.has(box.value));
+    box.parentElement.title = ready.has(box.value) ? 'Уже готова' : '';
+  }
+}
+
+// Повертає true, коли у формі відомості саме про введене посилання або вибрану серію.
 function check() {
   const typed = $('url').value.trim();
+  if (series && series.from !== typed) showSeries(null);
   if (picked && picked.name !== typed) forgetFile();
-  const url = picked?.key || typed;
+  const url = picked?.key || part?.url || typed;
   if (info && infoUrl === url) return Promise.resolve(true);
   if (pending?.url === url) return pending.promise;
+  if (series && !part) {
+    pending = null;
+    say(series.problem || 'Виберіть серію.', !!series.problem);
+    return Promise.resolve(false);
+  }
   pending = latest = null;
   showInfo(null);
   if (!url) { say(''); return Promise.resolve(false); }
@@ -129,6 +197,10 @@ async function ask(mine, file) {
     const data = await api('/api/info', { url: address });
     if (pending !== mine) return false; // тим часом вставили інше посилання
     pending = null;
+    if (data.series) { // сторінка аніме: далі людина вибирає серію, а єдину вибираємо самі
+      showSeries(data.series, mine.url);
+      return check();
+    }
     infoUrl = mine.url;
     source = address;
     showInfo(data);
@@ -268,6 +340,17 @@ $('url').addEventListener('input', () => {
     const text = $('url').value.trim();
     if ((!text || /[^\s/]+\.[^\s]+/.test(text)) && await check() && prefs.auto) prepare();
   }, 400);
+});
+$('voice').addEventListener('change', () => {
+  part = null;
+  showInfo(null);
+  showParts();
+  check();
+});
+$('parts').addEventListener('change', e => {
+  choose(e.target.value);
+  clearTimeout(typing);
+  typing = setTimeout(async () => { if (await check() && prefs.auto) prepare(); }, 300); // стрілками серії гортають швидко
 });
 $('paste').addEventListener('click', async () => {
   try {
@@ -468,6 +551,14 @@ function card(item) {
       actions.append(pick);
     }
     actions.append(button('Переглянути', true, () => play(input.value)));
+    if (item.episode) actions.append(button('Наступна серія', true, async b => {
+      b.disabled = true;
+      b.textContent = 'Шукаю…';
+      try { await started(await api('/api/next', { id: item.id })); }
+      catch (e) { say(e.message, true); $('message').scrollIntoView({ block: 'nearest' }); }
+      b.textContent = 'Наступна серія';
+      b.disabled = false;
+    }));
     // Готове відео випадково не видалити: потрібне друге натискання.
     actions.append(button('Видалити', true, b => {
       if (b.classList.contains('sure')) return remove(b);
@@ -522,6 +613,7 @@ function showLibrary(data) {
     }
     if ($('list').children[i] !== li) $('list').insertBefore(li, $('list').children[i] || null);
   });
+  markReady();
   const ids = new Set(data.items.map(i => i.id));
   for (const [id, li] of cards) if (!ids.has(id)) { li.remove(); cards.delete(id); }
   $('empty').hidden = data.items.length > 0;

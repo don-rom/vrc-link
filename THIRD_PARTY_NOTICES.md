@@ -19,7 +19,10 @@ Python, ffmpeg, rsync, OpenSSH and, on the server, Caddy. Each has its own licen
 
 ## Online services
 
+`series.py` reads titles, teams and episodes from the [Mikai API](https://api.mikai.me/public/docs) and videos from the
+Ashdi player. The page credits Mikai and the teams. No Mikai data is stored in this repository.
+
 `hosting/server-setup.sh` uses [sslip.io](https://sslip.io) for the server's address and asks `checkip.amazonaws.com`
 or `api.ipify.org` for its public IP.
 
-VRChat, YouTube, Oracle and other names belong to their owners. This project is not affiliated with them.
+VRChat, YouTube, Mikai, Ashdi, Oracle and other names belong to their owners. This project is not affiliated with them.

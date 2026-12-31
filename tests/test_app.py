@@ -32,6 +32,7 @@ def setUpModule():
     FILES = tempfile.TemporaryDirectory()
     fake_site.make_media(Path(FILES.name))
     SITE = fake_site.Site(FILES.name)
+    os.environ["MIKAI_API"] = SITE.url + "/api"
     unittest.addModuleCleanup(FILES.cleanup)
     unittest.addModuleCleanup(SITE.close)
 
@@ -298,6 +299,63 @@ class Local(Case):
         self.assertEqual(self.app.request("PUT", url, b"abcd")[0], 400)  # не той розмір
         self.assertEqual(self.app.request("PUT", url, b"abc")[0], 200)
         self.app.call("/api/files/remove", {"url": url.replace("/api/files/", "upload:")})
+
+
+class Anime(Case):
+    PAGE = "https://mikai.me/anime/377-myslyvets-kh-myslyvets"
+
+    def series(self, url):
+        return self.app.call("/api/info", {"url": url})["series"]
+
+    def test_from_page_to_next_episode(self):
+        page = self.series(self.PAGE + "?a=1#comments")
+        self.assertEqual((page["title"], page["original"], page["page"], page["problem"]),
+                         ("Мисливець х Мисливець", "Hunter x Hunter (2011)", self.PAGE, None))
+        self.assertEqual(page["official"]["name"], "Netflix")
+        self.assertEqual([(r["name"], r["subtitles"]) for r in page["releases"]],
+                         [("FanVoxUA", False), ("Amanogawa", False), ("Netflix", True)])
+        episodes = page["releases"][0]["episodes"]
+        self.assertEqual([e["label"] for e in episodes[:5]], ["1", "2", "4", "4.5", "5"])  # третя лише в чужому плеєрі
+
+        about = self.app.call("/api/info", {"url": episodes[1]["url"]})
+        self.assertEqual((about["title"], about["site"], about["max"], about["preset"]),
+                         ("Мисливець х Мисливець, серія 2 (FanVoxUA)", "mikai.me", 1080, ""))
+        self.assertEqual([s["key"] for s in about["subtitles"]], ["s:uk", "s:en"])
+
+        item = self.app.prepare(episodes[1]["url"], (480,))
+        self.assertEqual(item["state"], "ready", item["stage"])
+        self.assertTrue(item["copied"] and item["cover"] and item["episode"])
+        self.assertEqual(item["renditions"][0]["height"], 480)
+        self.assertAlmostEqual(item["duration"], 10, delta=0.3)
+        for label in ("4", "4.5"):
+            item = self.app.wait(self.app.call("/api/next", {"id": item["id"]})["id"])
+            self.assertEqual((item["state"], item["title"], item["wanted"]),
+                             ("ready", f"Мисливець х Мисливець, серія {label} (FanVoxUA)", [480]))
+
+    def test_subtitled_episode(self):
+        first, last = (e["url"] for e in self.series(self.PAGE)["releases"][2]["episodes"])
+        about = self.app.call("/api/info", {"url": first})
+        self.assertEqual((about["title"], about["preset"]), ("Мисливець х Мисливець, серія 1 (субтитри Netflix)", "s:uk"))
+        item = self.app.prepare(first, (480,), "s:uk")
+        self.assertEqual((item["state"], item["copied"]), ("ready", False))
+        following = self.app.call("/api/next", {"id": item["id"]})
+        self.assertEqual((following["url"], following["sub"]), (last, "s:uk"))
+        self.assertIn("остання серія", self.app.post("/api/next", {"id": following["id"]})[1]["error"])
+
+    def test_nothing_to_watch(self):
+        licensed, foreign = self.series("https://mikai.me/anime/1"), self.series("https://mikai.me/anime/3")
+        self.assertIn("офіційну ліцензію", licensed["problem"])
+        self.assertEqual(licensed["official"]["link"], "https://www.netflix.com/ua/title/70300472")
+        self.assertIn("не віддають відео", foreign["problem"])
+        for url, text in (("https://mikai.me/anime/9", "404"), ("https://mikai.me/anime/377#t_2:voice/3", "Цієї серії"),
+                          ("https://mikai.me/anime/377#t_9:voice/1", "Цього озвучення")):
+            self.assertIn(text, self.app.post("/api/info", {"url": url})[1]["error"])
+        self.assertIn("Виберіть серію", self.app.post("/api/jobs", {"url": self.PAGE, "qualities": [480]})[1]["error"])
+        self.assertIn("немає", self.app.post("/api/next", {"id": "0123456789abcdef"})[1]["error"])
+
+    def test_film(self):
+        url = self.series("https://mikai.me/anime/2")["releases"][0]["episodes"][0]["url"]
+        self.assertEqual(self.app.call("/api/info", {"url": url})["title"], "Мисливець х Мисливець (FanVoxUA)")
 
 
 class Work(Case):

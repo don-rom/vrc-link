@@ -149,7 +149,7 @@ themselves. This needs `rsync` and `openssh`.
 ## Videos from websites
 
 Links are opened with [yt-dlp](https://github.com/yt-dlp/yt-dlp), which `start.sh` installs separately from PyPI.
-This repository contains no downloaders for particular sites. Before you paste a link, check two things:
+Only [Mikai](#anime-from-mikai) has support of its own. Before you paste a link, check two things:
 
 1. **You may copy and show the video.** You may if it is yours, has a free licence such as Creative Commons, is in the
    public domain, or the author gave you permission.
@@ -160,6 +160,19 @@ Live streams and DRM-protected videos are not supported, and the program does no
 
 For your own private videos you can add a cookies file on the page. It is as good as your password: it stays in
 `data/cookies.txt`, so never share it. A site may restrict an account for automated downloads.
+
+### Anime from Mikai
+
+Paste the address of an anime page from [mikai.me](https://mikai.me), a Ukrainian site, then pick a dub and an episode.
+A finished card has a button that prepares the next episode with the same settings.
+
+- Episodes and team names come from the [open Mikai API](https://api.mikai.me/public/docs), the video from the Ashdi
+  player. Episodes missing from that player are not listed.
+- Licensed anime is not on Mikai: you get a link to the official site instead.
+- Mikai's rules forbid mass copying of videos and mirrors of its catalogue or player, so episodes are prepared one at a
+  time. Do not publish them for everyone.
+- Neither Mikai nor this project gives you rights to the anime itself. Whether you may copy it and show it to friends
+  depends on the rights holder and the laws of your country. This project is not affiliated with Mikai or Ashdi.
 
 ## Options and tests
 

@@ -1,4 +1,5 @@
-"""Маленький сайт для тестів: відео, музика, субтитри, сторінка з входом, повільний файл. Файли з ПК теж тут."""
+"""Маленький сайт для тестів: відео, музика, субтитри, сторінка з входом, повільний файл, аніме. Файли з ПК теж тут."""
+import json
 import subprocess
 import threading
 import time
@@ -23,6 +24,42 @@ live6.ts
 """
 
 
+# Кодеків у списку якостей немає, як і в справжньому плеєрі Ashdi.
+ANIME = """#EXTM3U
+#EXT-X-STREAM-INF:PROGRAM-ID=1,BANDWIDTH=714000,RESOLUTION=854x480
+480/index.m3u8
+#EXT-X-STREAM-INF:PROGRAM-ID=1,BANDWIDTH=2128000,RESOLUTION=1920x1080
+1080/index.m3u8
+"""
+
+PLAYER = """<html><script>var player = new Playerjs({{id:"player", file:'{url}/anime/index.m3u8',
+poster:"{url}/cover.jpg", subtitle:"[Українські]{url}/anime/1_ua.vtt,[Англійські]{url}/anime/1_en.vtt"}});
+</script></html>"""
+
+
+def mikai(ident, url):
+    """Відповідь API Mikai: 377 має озвучення і субтитри, 1 ліцензоване, 2 фільм, 3 лише в чужому плеєрі."""
+    def release(number, kind, team, episodes, *players):
+        return {"id": f"t_{number}:{kind}", "kind": kind, "isCollab": False, "teams": [{"id": number, "name": team}],
+                "episodesCount": len(episodes), "episodes": [
+                    {"number": n, "label": str(n), "addedAt": "2025-04-24T02:29:26Z", "sources": [
+                        {"provider": p, "embedUrl": f"{url}/{p}/{n}"} for p in players if p != "ashdi" or n != 3]}
+                    for n in episodes]}
+    netflix = {"licensedBy": "Netflix", "link": "https://www.netflix.com/ua/title/70300472"}
+    releases = {"377": [release(492, "sub", "Netflix", [1, 2], "ashdi"), release(7, "voice", "Amanogawa", [1], "ashdi"),
+                        release(2, "voice", "FanVoxUA", [*range(1, 5), 4.5, *range(5, 149)], "moon", "ashdi")],
+                "1": [], "2": [release(2, "voice", "FanVoxUA", [1], "ashdi")],
+                "3": [release(2, "voice", "FanVoxUA", [1, 2], "moon")]}
+    if ident not in releases:
+        return None
+    poster = {"jpg": url + "/poster.jpg", "webp": url + "/poster.webp"}
+    return {"ok": True, "result": {
+        "anime": {"ids": {"mikai": int(ident)}, "format": "movie" if ident == "2" else "tv",
+                  "titles": {"ua": "Мисливець х Мисливець", "english": "Hunter x Hunter (2011)", "original": None},
+                  "images": {"poster": {"big": poster, "medium": poster, "small": poster}}},
+        "licensed": ident == "1", "releases": releases[ident], **({"license": netflix} if ident in ("377", "1") else {})}}
+
+
 def ffmpeg(folder, *args):
     subprocess.run(["ffmpeg", "-v", "error", "-y", *args], cwd=folder, check=True)
 
@@ -40,6 +77,14 @@ def make_media(folder: Path, seconds=10):
     (folder / "dash").mkdir(exist_ok=True)
     ffmpeg(folder, "-i", "clip.mp4", "-map", "0:v", "-map", "0:v", "-map", "0:a", *x264, "-g", "48",
            "-s:v:1", "1280x720", "-b:v:1", "2M", "-c:a", "aac", "-f", "dash", "-seg_duration", "2", "dash/film.mpd")
+    for q, codec in (("1080", ["-c", "copy"]), ("480", [*x264, "-b:v", "1M", "-s", "854x480", "-c:a", "copy"])):
+        (folder / "anime" / q).mkdir(parents=True, exist_ok=True)
+        ffmpeg(folder, "-i", "clip.mp4", *codec, "-f", "hls", "-hls_time", "4", "-hls_list_size", "0",
+               f"anime/{q}/index.m3u8")
+    (folder / "anime/index.m3u8").write_text(ANIME)
+    for lang, text in ("ua", "Напис"), ("en", "Sign"):
+        (folder / f"anime/1_{lang}.vtt").write_text(f"WEBVTT\n\n00:00.500 --> 00:09.000\n{text}\n", encoding="utf-8")
+    ffmpeg(folder, "-i", "clip.mp4", "-frames:v", "1", "-vf", "crop=720:1080,scale=320:480", "poster.jpg")
     ffmpeg(folder, "-f", "lavfi", "-i", "testsrc2=s=360x640:r=24:d=6", "-c:v", "libvpx",
            "-deadline", "realtime", "-cpu-used", "8", "-threads", "1", "vertical.webm")
     ffmpeg(folder, "-f", "lavfi", "-i", "sine=f=300:d=6", "song.mp3")
@@ -96,6 +141,12 @@ class Handler(SimpleHTTPRequestHandler):
             if not signed_in:
                 return self.page("Увійдіть", 403)
             self.path = "/clip.mp4"
+        if path.startswith("/api/anime/"):
+            answer = mikai(path.split("/")[3], site.url)
+            named = self.headers["User-Agent"].startswith("VRC-Link/")  # API просить назвати програму
+            return self.page(json.dumps(answer), 400 if not named else 200 if answer else 404)
+        if path.startswith("/ashdi/"):
+            return self.page(PLAYER.format(url=site.url))
         if path == "/slow.mp4":
             return self.slow()
         return super().do_GET()

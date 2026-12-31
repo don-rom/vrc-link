@@ -17,6 +17,7 @@ from contextlib import contextmanager
 
 import files
 import media
+import series
 import sites
 from errors import Cancelled, UserError
 
@@ -133,7 +134,9 @@ class Library:
                 self.release(url)
                 raise
         else:
-            info, signed = sites.extract(url, self.cookies, self.tmp)
+            part = series.episode(url)
+            info, signed = sites.extract(part["stream"] if part else url, self.cookies, self.tmp)
+            info |= part or {}
         with self.lock:
             self.probes[key] = (time.time(), info, signed)
         return info, signed
@@ -197,6 +200,18 @@ class Library:
         threading.Thread(target=self._work, args=(job,), daemon=True).start()
         return shown
 
+    def next(self, ident):
+        """Готує наступну серію так само, як цю."""
+        with self.lock:
+            item = dict(self.items.get(ident) or {})
+        if not series.is_episode(item.get("url", "")):
+            raise UserError("Наступної серії немає.")
+        url = series.following(item["url"])
+        known, sub = sites.summary(self.probe(url)[0]), item["sub"]
+        if sub and sub not in {s["key"] for s in known["subtitles"]}:
+            sub = known["preset"] or None
+        return self.add(url, item["wanted"], sub)
+
     def remove(self, ident):
         with self.lock:
             item = self.items.pop(ident, None)
@@ -210,7 +225,8 @@ class Library:
 
     def listing(self):
         with self.lock:
-            return [dict(i) for i in sorted(self.items.values(), key=lambda i: -i["created"])]
+            return [i | {"episode": series.is_episode(i["url"])}
+                    for i in sorted(self.items.values(), key=lambda i: -i["created"])]
 
     def touch(self, ident):
         """Запам'ятовує останній перегляд. На диск пише не частіше ніж раз на хвилину."""
